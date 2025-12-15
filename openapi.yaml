@@ -1,0 +1,167 @@
+openapi: 3.0.3
+info:
+  title: ContextKit API
+  version: "1.0.0"
+  description: ContextKit compression API (compress context for LLMs)
+
+servers:
+  - url: https://api.contextkit.example.com
+    description: Production
+  - url: http://localhost:3000
+    description: Local dev
+
+paths:
+  /api/v1/compress:
+    post:
+      summary: Compress context for a LLM prompt
+      operationId: compressContext
+      tags:
+        - compress
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompressRequest"
+      responses:
+        "200":
+          description: Compressed context returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompressResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Payload too large
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Server Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: x-api-key
+  schemas:
+    Message:
+      type: object
+      required:
+        - role
+        - content
+      properties:
+        role:
+          type: string
+          description: system | user | assistant | tool
+        content:
+          type: string
+          description: Message content
+    CompressOptions:
+      type: object
+      properties:
+        max_output_tokens:
+          type: integer
+          description: Maximum tokens for output compression
+          default: 800
+        compression_mode:
+          type: string
+          enum: [aggressive, balanced, conservative]
+          default: balanced
+        top_k_chunks:
+          type: integer
+          default: 6
+        dedupe_threshold:
+          type: number
+          format: float
+          default: 0.8
+        preserve_roles:
+          type: boolean
+          default: true
+        return_diagnostics:
+          type: boolean
+          default: true
+    CompressRequest:
+      type: object
+      properties:
+        context:
+          type: string
+          description: Raw concatenated context (optional if message provided)
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/Message"
+          description: Chat-style message array (optional)
+        query:
+          type: string
+          description: Optional current user query to bias relevance selection
+        options:
+          $ref: "#/components/schemas/CompressOptions"
+      oneOf:
+        - required: ["context"]
+        - required: ["messages"]
+    Diagnostics:
+      type: object
+      properties:
+        chunk_count:
+          type: integer
+        unique_chunks:
+          type: integer
+        selected_chunks:
+          type: integer
+        compression_time_ms:
+          type: number
+        fallback_used:
+          type: boolean
+    CompressResponse:
+      type: object
+      required:
+        - optimized_context
+        - tokens_before
+        - tokens_after
+      properties:
+        optimized_context:
+          type: string
+          description: The compressed context suitable for passing to an LLM
+        tokens_before:
+          type: integer
+        tokens_after:
+          type: integer
+        token_reduction_percent:
+          type: number
+        diagnostics:
+          $ref: "#/components/schemas/Diagnostics"
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+        error_id:
+          type: string
